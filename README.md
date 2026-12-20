@@ -1,57 +1,52 @@
 # XPrinter CUPS Driver for NixOS
 
-This repository contains a Nix package for XPrinter printer drivers. The package is based on the official `printer-driver-xprinter` deb package version 3.13.14.
+This repository packages the official XPrinter CUPS Debian driver for NixOS. The
+package is suitable for XPrinter models in the 58 mm, 80 mm, and 76 mm families.
+For a true offline installation, clone this repository and keep the clone on the
+target machine. This repository does not download or redistribute the Debian
+package.
 
-## Installation
+## Prepare the package
 
-### Using Flakes (recommended)
+1. Clone the repository:
 
-Add this repository as an input in your `flake.nix`:
+   ```bash
+   git clone https://github.com/kekneus373/xprinter-cups-nix.git
+   cd xprinter-cups-nix
+   ```
+
+2. Download the Debian package yourself from
+   [XPrinter's official download page](https://www.xprinter.net/companyfile/46.html).
+3. Place exactly one file matching `xprinter-58_80_76-Linux-*_all*.deb` in the
+   repository root. The Nix expression finds it automatically.
+
+No `fetchFromGitHub` source or Flake is used. Building after cloning is an offline,
+local-path installation as long as dependencies are already present in the Nix store.
+
+## Add it to `configuration.nix`
+
+Edit `/etc/nixos/configuration.nix` and add the local package:
 
 ```nix
+{ config, pkgs, ... }:
+
+let
+  xprinter-driver = pkgs.callPackage
+    /home/your-user/xprinter-cups-nix/default.nix
+    {};
+in
 {
-  inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    xprinter-cups.url = "github:fnltochka/xprinter-cups-nix";
-  };
+  nixpkgs.config.allowUnfree = true;
 
-  outputs = { self, nixpkgs, xprinter-cups, ... }:
-    {
-      nixosConfigurations.your-hostname = nixpkgs.lib.nixosSystem {
-        system = "x86_64-linux";
-        modules = [
-          ./configuration.nix
-          xprinter-cups.nixosModules.default
-          {
-            services.printing.drivers.xprinter.enable = true;
-          }
-        ];
-      };
-    };
-}
-```
-
-### Using fetchFromGitHub
-
-If you don't use flakes, you can install the package using `fetchFromGitHub` in your NixOS configuration:
-
-```nix
-{pkgs, ...}: let
-  xprinter-driver = pkgs.callPackage (
-    pkgs.fetchFromGitHub {
-      owner = "fnltochka";
-      repo = "xprinter-cups-nix";
-      rev = "main";
-      sha256 = "sha256-J7DFgVd9uO9dHzv4hP6ivcmbCuIUZsxDhputG5zatrA=";
-    }
-  ) {};
-in {
   services.printing = {
     enable = true;
-    drivers = [xprinter-driver];
+    drivers = [ xprinter-driver ];
   };
 }
 ```
+
+Replace `/home/your-user/xprinter-cups-nix` with the actual clone path. Rebuild the
+system normally with `sudo nixos-rebuild switch`.
 
 ## Supported Architectures
 
@@ -78,15 +73,19 @@ If you encounter issues with the driver:
 1. Check CUPS logs: `journalctl -u cups`
 2. Ensure your printer model is in the supported list (PPD files)
 3. Make sure you selected the correct driver for your printer model
-4. If you encounter a build error related to permissions:
-   - Make sure you're using the latest version of the package
-   - Try building the package in a clean environment: `nix-build --option sandbox true`
-   - When using flakes, add the option `nix build --option sandbox true`
+4. Build a local package with classic Nix tools (which work without enabling Nix
+   experimental commands):
+
+   ```bash
+   nix-build \
+     --option sandbox true \
+     --option allow-unfree true \
+     -E 'let pkgs = import <nixpkgs> { config.allowUnfree = true; }; in pkgs.callPackage ./default.nix {}'
+   ```
+
+   The command only builds in the current worktree and does not change host NixOS
+   configuration.
 
 ## License
 
 This package is distributed under the same license as the original XPrinter driver.
-
-## Localization
-
-- [Russian version (Русская версия)](README.ru.md)

@@ -1,18 +1,47 @@
 {
   lib,
   stdenv,
-  fetchurl,
   cups,
   dpkg,
   autoPatchelfHook,
   makeWrapper,
 }:
 
+let
+  debFiles =
+    builtins.filter
+      (
+        name:
+        lib.hasPrefix "xprinter-58_80_76-Linux-" name
+        && lib.hasInfix "_all" name
+        && lib.hasSuffix ".deb" name
+      )
+      (builtins.attrNames (builtins.readDir ./.));
+
+  debFile =
+    if builtins.length debFiles == 0 then
+      throw ''
+        No XPrinter Debian package found in the cloned repository root.
+        Download the package for yourself from
+        https://www.xprinter.net/companyfile/46.html
+        and place exactly one xprinter-58_80_76-Linux-*_all*.deb file there.
+      ''
+    else if builtins.length debFiles > 1 then
+      throw ''
+        Multiple XPrinter Debian packages found in the cloned repository root:
+        ${builtins.concatStringsSep "\n" debFiles}
+
+        Keep exactly one xprinter-58_80_76-Linux-*_all*.deb file in the
+        repository root and retry the build.
+      ''
+    else
+      builtins.head debFiles;
+in
 stdenv.mkDerivation rec {
   pname = "printer-driver-xprinter";
-  version = "3.13.14";
+  version = "local";
 
-  src = ./printer-driver-xprinter_3.13.14_all.deb;
+  src = ./. + "/${debFile}";
 
   nativeBuildInputs = [
     autoPatchelfHook
@@ -59,15 +88,22 @@ stdenv.mkDerivation rec {
     mkdir -p $out/lib/cups/filter
     mkdir -p $out/share/cups/model/xprinter
 
+    DRIVER_DIR="$(find "$TMPDIR/unpacked/opt" -type d -name printer-driver-xprinter -print -quit)"
+    if [ -z "$DRIVER_DIR" ]; then
+      echo "Could not locate printer-driver-xprinter inside the Debian package"
+      exit 1
+    fi
+
     # Copy binary driver files for the correct architecture
     # Use names with the -xprinter suffix as expected in PPD files
-    cp -v $TMPDIR/unpacked/opt/xprinter/printer-driver-xprinter/bin/rastertosnailep$ARCH $out/lib/cups/filter/rastertosnailep-xprinter
-    cp -v $TMPDIR/unpacked/opt/xprinter/printer-driver-xprinter/bin/rastertosnailep2$ARCH $out/lib/cups/filter/rastertosnailep2-xprinter
-    cp -v $TMPDIR/unpacked/opt/xprinter/printer-driver-xprinter/bin/rastertosnailppli$ARCH $out/lib/cups/filter/rastertosnailppli-xprinter
-    cp -v $TMPDIR/unpacked/opt/xprinter/printer-driver-xprinter/bin/rastertosnailtspl$ARCH $out/lib/cups/filter/rastertosnailtspl-xprinter
-    cp -v $TMPDIR/unpacked/opt/xprinter/printer-driver-xprinter/bin/rastertosnailxpl$ARCH $out/lib/cups/filter/rastertosnailxpl-xprinter
-    cp -v $TMPDIR/unpacked/opt/xprinter/printer-driver-xprinter/bin/rastertosnailzpl$ARCH $out/lib/cups/filter/rastertosnailzpl-xprinter
-    cp -v $TMPDIR/unpacked/opt/xprinter/printer-driver-xprinter/bin/mvimg.sh $out/lib/cups/filter/
+    cp -v "$DRIVER_DIR/bin/rastertosnailep$ARCH" $out/lib/cups/filter/rastertosnailep-xprinter
+    cp -v "$DRIVER_DIR/bin/mvimg.sh" $out/lib/cups/filter/
+
+    for filter in rastertosnailep2 rastertosnailppli rastertosnailtspl rastertosnailtspl2 rastertosnailxpl rastertosnailzpl rastertosnailzpl2; do
+      if [ -e "$DRIVER_DIR/bin/$filter$ARCH" ]; then
+        cp -v "$DRIVER_DIR/bin/$filter$ARCH" "$out/lib/cups/filter/$filter-xprinter"
+      fi
+    done
     chmod +x $out/lib/cups/filter/*
 
     # Copy printer PPD files

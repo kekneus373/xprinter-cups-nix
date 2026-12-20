@@ -24,3 +24,10 @@ extracted/
 # Other temporary directories
 tmp/
 .tmp/
+
+# Driver bundle files
+xprinter*
+printer*
+
+# VS Code settings
+.vscode/
